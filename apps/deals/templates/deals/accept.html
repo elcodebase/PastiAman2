@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Undangan transaksi</h1>
+{% if error %}
+<p role="alert">{{ error }}</p>
+{% else %}
+<form method="post">
+    {% csrf_token %}
+    <button type="submit">Terima undangan</button>
+</form>
+{% endif %}
+{% endblock %}

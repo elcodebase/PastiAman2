@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="{% url 'deals:list' %}">Kembali</a>
+<h1>{{ deal.title }}</h1>
+<p>Penjual: {{ deal.seller }}</p>
+<p>Pembeli: {{ deal.buyer|default:"Belum ada" }}</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if link %}<p>Kirim link ini ke pembeli: <a href="{{ link }}">{{ link }}</a></p>{% endif %}
+{% if user == deal.seller and not deal.buyer %}
+<form method="post" action="{% url 'deals:invite' deal.pk %}">
+    {% csrf_token %}
+    <button type="submit">Buat link undangan</button>
+</form>
+{% endif %}
+{% endblock %}

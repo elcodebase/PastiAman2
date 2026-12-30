@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Transaksi saya</h1>
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Buat transaksi</button>
+</form>
+<ul>
+    {% for deal in deals %}
+    <li><a href="{% url 'deals:detail' deal.pk %}">{{ deal.title }}</a></li>
+    {% empty %}
+    <li>Belum ada transaksi.</li>
+    {% endfor %}
+</ul>
+<form method="post" action="{% url 'logout' %}">
+    {% csrf_token %}
+    <button type="submit">Keluar</button>
+</form>
+{% endblock %}
