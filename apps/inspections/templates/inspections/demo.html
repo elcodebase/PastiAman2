@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block extra_head %}
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 16px; }
+  #viewer { width: 100%; height: 420px; background: #111; touch-action: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+  "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.1.0/spark.module.js"
+} }
+</script>
+{% endblock %}
+{% block content %}
+<h1>Demo PastiAman</h1>
+
+<h2>1. Model 3D (Gaussian splat)</h2>
+<form method="post" action="{% url 'upload_video' %}" enctype="multipart/form-data">
+  {% csrf_token %}
+  <p><label>Video mengelilingi barang (minimal 30 detik)<br>
+  <input type="file" name="video" accept="video/mp4,video/quicktime,video/webm" required></label></p>
+  <button type="submit">Buat 3D dari video (10 kredit, sekitar $1)</button>
+</form>
+{% for message in messages %}<p role="alert">{{ message }}</p>{% endfor %}
+{% if request.session.scene_id %}<p id="job" role="status" data-status="{% url 'video_status' %}" data-file="{% url 'video_file' %}">Mengecek proses...</p>{% endif %}
+<p>Atau buka file splat:</p>
+<input type="file" id="splat-file" accept=".ply,.spz,.splat,.ksplat,.sog">
+<button type="button" id="sample">Muat contoh</button>
+<p id="status" role="status">Pilih file splat dari Scaniverse, atau muat contoh.</p>
+<div id="viewer"></div>
+
+<h2>2. Agen harga dan kondisi</h2>
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <p><label>Foto (1-4)<br><input type="file" name="photos" accept="image/*" multiple required></label></p>
+  <p><label>Catatan<br><input type="text" name="notes" maxlength="500" placeholder="Mis. dipakai 1 tahun"></label></p>
+  <button type="submit">Analisis</button>
+</form>
+<p>Analisis bisa memakan waktu. File 3D perlu dipilih ulang setelah halaman dimuat lagi.</p>
+
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if report %}
+<h3>{{ report.item_name }}</h3>
+{% if price %}
+<p><strong>Saran harga: Rp{{ price.mid }}</strong> (rentang Rp{{ price.low }} - Rp{{ price.high }}, {{ price.count }} pembanding)</p>
+{% else %}
+<p>Pembanding kurang dari 3, jadi belum ada saran harga.</p>
+{% endif %}
+<p>{{ report.advice }}</p>
+<h4>Cacat yang terlihat</h4>
+<ul>{% for defect in report.visible_defects %}<li>{{ defect }}</li>{% empty %}<li>Tidak terlihat pada foto ini.</li>{% endfor %}</ul>
+<h4>Sudut yang kurang</h4>
+<ul>{% for view in report.missing_views %}<li>{{ view }}</li>{% empty %}<li>Tidak ada.</li>{% endfor %}</ul>
+<h4>Pembanding (periksa link sebelum dipercaya)</h4>
+<ul>{% for item in report.comparables %}
+  <li>{{ item.title }}: Rp{{ item.price_idr }} {% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">sumber</a>{% endif %}</li>
+{% empty %}<li>Tidak ditemukan.</li>{% endfor %}</ul>
+<h4>Aktivitas agen</h4>
+<ul>
+  {% for query in queries %}<li>Mencari: {{ query }}</li>{% empty %}<li>Tidak ada pencarian yang tercatat.</li>{% endfor %}
+  {% for source in sources %}<li><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.title }}</a></li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
+{% block extra_scripts %}
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+
+const box = document.getElementById("viewer");
+const status = document.getElementById("status");
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setSize(box.clientWidth, box.clientHeight);
+box.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, box.clientWidth / box.clientHeight, 0.01, 1000);
+camera.position.set(0, 0, 3);
+scene.add(new SparkRenderer({ renderer, maxStdDev: Math.sqrt(5) }));
+renderer.setPixelRatio(0.75);
+renderer.setSize(box.clientWidth, box.clientHeight);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+let splat;
+
+async function show(options) {
+  status.textContent = "Memuat...";
+  try {
+    if (splat) { scene.remove(splat); splat.dispose(); }
+    splat = new SplatMesh({ ...options, lod: true });
+    splat.quaternion.set(1, 0, 0, 0);
+    scene.add(splat);
+    await splat.initialized;
+    const bounds = splat.getBoundingBox(true);
+    const center = bounds.getCenter(new THREE.Vector3()).applyQuaternion(splat.quaternion);
+    const size = bounds.getSize(new THREE.Vector3()).length() || 2;
+    controls.target.copy(center);
+    camera.position.copy(center).add(new THREE.Vector3(0, 0, size));
+    status.textContent = "Geser untuk memutar, scroll atau cubit untuk zoom.";
+  } catch (error) {
+    console.error(error);
+    status.textContent = "File 3D gagal dimuat.";
+  }
+}
+
+document.getElementById("splat-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (file) show({ fileBytes: await file.arrayBuffer(), fileName: file.name });
+});
+document.getElementById("sample").addEventListener("click", () =>
+  show({ url: "https://sparkjs.dev/assets/splats/butterfly.spz" }));
+
+const job = document.getElementById("job");
+async function poll() {
+  try {
+    const response = await fetch(job.dataset.status);
+    const scene = await response.json();
+    if (scene.error) { job.textContent = scene.error; return; }
+    if (scene.status === "failed" || scene.status === "cancelled") {
+      job.textContent = "Proses gagal: " + (scene.processing_error || scene.status);
+      return;
+    }
+    if (scene.status === "complete") {
+      job.textContent = "Selesai. Mengunduh model...";
+      const file = await fetch(job.dataset.file);
+      if (!file.ok) throw new Error("download");
+      const kind = file.headers.get("X-Splat-Format");
+      await show({ fileBytes: await file.arrayBuffer(), fileName: "scene." + kind });
+      job.textContent = "Model 3D dari videomu sudah dimuat.";
+      return;
+    }
+    job.textContent = `Memproses video: ${scene.status} ${scene.processing_pct ?? 0}%`;
+    setTimeout(poll, 8000);
+  } catch (error) {
+    job.textContent = "Gagal mengecek proses. Muat ulang halaman.";
+  }
+}
+if (job) poll();
+
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+{% endblock %}
