@@ -12,4 +12,27 @@
     <button type="submit">Buat link undangan</button>
 </form>
 {% endif %}
+
+<h2>Kondisi barang</h2>
+{% if revision %}
+<p>Versi {{ revision.number }}: {% if agreed %}disetujui kedua pihak{% else %}menunggu persetujuan{% endif %}</p>
+<p>Harga: Rp{{ revision.price }}</p>
+<p>Deskripsi: {{ revision.description|linebreaksbr }}</p>
+<p>Cacat: {{ revision.known_defects|default:"Tidak disebutkan"|linebreaksbr }}</p>
+{% if approved %}
+<p>Kamu sudah menyetujui versi ini.</p>
+{% else %}
+<form method="post" action="{% url 'deals:approve' deal.pk revision.number %}">
+    {% csrf_token %}
+    <button type="submit">Setujui versi ini</button>
+</form>
+{% endif %}
+{% else %}
+<p>Penjual belum mengisi kondisi barang.</p>
+{% endif %}
+{% if user == deal.seller and not payment %}
+<a href="{% url 'deals:revise' deal.pk %}">{% if revision %}Ubah{% else %}Isi{% endif %} kondisi barang</a>
+{% endif %}
+{% include "payments/panel.html" %}
+{% include "disputes/panel.html" %}
 {% endblock %}

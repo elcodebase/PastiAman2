@@ -1,0 +1,15 @@
+<h2>Ada yang tidak sesuai?</h2>
+<form method="post" action="{% url 'report' deal.pk %}">
+    {% csrf_token %}
+    <p><label>Jelaskan masalahnya<br><textarea name="complaint" maxlength="1000" rows="4" required></textarea></label></p>
+    <button type="submit">Buat draf laporan (AI)</button>
+</form>
+<p>Ringkasan transaksi dan keluhanmu dikirim ke Google Gemini.</p>
+{% for report in reports %}
+<h3>Laporan {{ report.created_at|date:"d M H:i" }} UTC</h3>
+<p>{{ report.summary|linebreaksbr }}</p>
+<p>Ketidaksesuaian yang diklaim:</p>
+<ul>{% for item in report.mismatches %}<li>{{ item }}</li>{% empty %}<li>Tidak ada.</li>{% endfor %}</ul>
+<p>Bukti yang masih kurang:</p>
+<ul>{% for item in report.missing_evidence %}<li>{{ item }}</li>{% empty %}<li>Tidak ada.</li>{% endfor %}</ul>
+{% endfor %}
